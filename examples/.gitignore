@@ -1,0 +1,4 @@
+.west/
+_deps/
+hello-world/build/
+hello-world/build-*/

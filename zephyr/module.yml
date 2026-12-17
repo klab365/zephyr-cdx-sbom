@@ -1,0 +1,4 @@
+name: zephyr-sbom
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig

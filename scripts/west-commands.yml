@@ -1,0 +1,6 @@
+west-commands:
+  - file: scripts/west_sbom.py
+    commands:
+      - name: sbom
+        class: SbomCommand
+        help: Generate a CycloneDX SBOM from Zephyr build output

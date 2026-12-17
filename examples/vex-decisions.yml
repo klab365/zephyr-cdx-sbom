@@ -1,0 +1,14 @@
+# VEX decision input. Matching decisions are exported to sbom.vex.json separately from the inventory SBOM.
+version: 1
+decisions:
+  - vulnerability: CVE-YYYY-NNNN
+    component: Zephyr
+    revision: <component-version-from-SBOM>
+    image: app
+    image_sha256: <SHA-256-from-image-hashes-field>
+    state: in_triage
+    justification: "Investigation pending; replace with a reviewed, vulnerability-specific rationale."
+    evidence:
+      - "Security issue or review reference"
+    reviewer: "Product Security"
+    date: "2025-01-15"

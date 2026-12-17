@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install: true
+      - name: Create venv and install dependencies
+        run: |
+          uv venv --python 3.13.18
+          uv pip install --python .venv/bin/python -r requirements.txt
+      - name: Tests
+        run: .venv/bin/pytest -q
+      - name: Validate bundled CycloneDX schema
+        run: .venv/bin/python -c 'import json; from jsonschema import Draft7Validator; Draft7Validator.check_schema(json.load(open("scripts/zephyr_sbom/data/bom-1.6.schema.json")))'
+  zephyr-integration:
+    if: ${{ vars.RUN_ZEPHYR_INTEGRATION == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install: true
+      - run: |
+          uv venv --python 3.13.18
+          uv pip install --python .venv/bin/python -r requirements.txt
+      - name: Initialize pinned Zephyr workspace
+        run: |
+          source .venv/bin/activate
+          west init -m https://github.com/zephyrproject-rtos/zephyr --mr v3.7.0 workspace
+          cd workspace
+          west update --narrow
+          west zephyr-export
+      - name: Integration build
+        run: echo 'Provide a pinned application manifest and MCUboot sample to enable this gated integration job.'

@@ -1,0 +1,63 @@
+[settings]
+python.compile = false
+
+[plugins]
+zephyr-sdk = "https://github.com/klab365/mise-zephyr-sdk.git"
+
+[tools]
+python = "3.13.18"
+uv = "0.11.6"
+zephyr-sdk = "0.16.8"
+cmake = "3.31.6"
+ninja = "1.12.1"
+
+[env]
+ZEPHYR_SDK_TOOLCHAINS = "arm-zephyr-eabi"
+ZEPHYR_SDK_SKIP_HOSTTOOLS = "1"
+_.python.venv = { path = ".venv", create = true }
+
+[hooks]
+postinstall = "mise run setup && mise run west-init"
+
+[tasks.setup]
+description = "Install project-local Python requirements"
+run = "uv pip install -r requirements.txt"
+
+[tasks.west-init]
+description = "Initialize the local example West workspace"
+depends = ["setup"]
+dir = "examples"
+run = '''
+if [ ! -f .west/config ]; then
+  python -m west init -l hello-world
+else
+  echo "West workspace already initialized in examples/"
+fi
+'''
+
+[tasks.west-update]
+description = "Fetch Zephyr/modules and install Zephyr's build-time Python requirements"
+dir = "examples"
+run = '''
+python -m west -q update
+uv pip install -r _deps/zephyr/scripts/requirements-base.txt
+'''
+
+[tasks.build]
+description = "Build the in-repository Hello World example"
+dir = "examples"
+run = "python -m west build -b qemu_cortex_m3 hello-world -d hello-world/build -p auto"
+
+[tasks.sbom]
+description = "Build the example and emit build/sbom.cdx.json"
+depends = ["build"]
+dir = "examples"
+run = "python -m west sbom hello-world/build"
+
+[tasks.test]
+description = "Run offline Python unit tests"
+run = "python -m pytest -q"
+
+[tasks.clean]
+description = "Remove the example build directory"
+run = "rm -rf examples/hello-world/build"

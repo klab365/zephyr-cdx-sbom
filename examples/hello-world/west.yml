@@ -1,0 +1,21 @@
+manifest:
+  version: "0.13"
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      path: zephyr
+      revision: v3.7.0
+      west-commands: scripts/west-commands.yml
+      import:
+        path-prefix: _deps
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_nordic
+          - zcbor
+  self:
+    path: hello-world
+    west-commands: west-commands.yml

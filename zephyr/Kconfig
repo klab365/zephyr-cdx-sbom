@@ -1,0 +1,10 @@
+menu "Zephyr SBOM"
+
+config ZEPHYR_SBOM
+    bool "Enable the optional SBOM build target"
+    default n
+    help
+      Add an explicit 'sbom' CMake target. It is not run during normal builds.
+      For Sysbuild use 'west sbom <top-build>' after all images finish.
+
+endmenu
