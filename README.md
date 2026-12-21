@@ -89,7 +89,7 @@ west sbom build
 # Output: build/sbom.cdx.json
 ```
 
-The standalone [`examples/hello-world`](examples/hello-world/), [`examples/logging`](examples/logging/), [`examples/ble`](examples/ble/) and [`examples/header-only`](examples/header-only/) applications can be built and SBOM-scanned directly from this repository. They use the shared pinned West workspace. See [Developing zephyr-cdx-sbom](#2-developing-zephyr-cdx-sbom) for setup and the [BLE SPDX comparison](docs/ble-sbom-comparison.md) for inventory and file-level evidence limitations.
+The standalone [`examples/hello-world`](examples/hello-world/), [`examples/logging`](examples/logging/), [`examples/ble`](examples/ble/) and [`examples/header-only`](examples/header-only/) applications can be built and SBOM-scanned directly from this repository. They use the shared pinned West workspace. See [Developing zephyr-cdx-sbom](#2-developing-zephyr-cdx-sbom) for setup, the [BLE SPDX comparison](docs/ble-sbom-comparison.md) for inventory limitations, and the [BLE vulnerability triage walkthrough](docs/ble-vulnerability-triage.md) for reviewing scanner candidates.
 
 For Sysbuild, first finish the product build, then invoke the command **once from the top-level Sysbuild directory**:
 
