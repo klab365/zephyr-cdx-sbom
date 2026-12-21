@@ -45,7 +45,7 @@ def declared_license(root: Path) -> str | None:
 def component_for_root(root: Path, name: str, evidence: list[str]) -> Component:
     commit, dirty, url = git_info(root)
     patch_fingerprint = source_fingerprint(root) if dirty else None
-    tag = release_tag(root)
+    tag = release_tag(root) if commit else None
     tagged_version = tag[1:] if tag and tag.startswith("v") else tag
     base_revision = tagged_version or commit
     source_revision = commit
