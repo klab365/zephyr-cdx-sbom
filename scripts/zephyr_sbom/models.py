@@ -1,4 +1,14 @@
 from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class FileLicenseEvidence:
+    path: str
+    expression: str
+    line: int
+    kind: str
+
+
 @dataclass
 class Component:
     name: str
@@ -12,6 +22,13 @@ class Component:
     repository: str | None = None
     evidence: list[str] = field(default_factory=list)
     confidence: str = "unknown"
+    license_id: str | None = None
+    cpe: str | None = None
+    metadata_reasons: dict[str, str] = field(default_factory=dict)
+    release_tag: str | None = None
+    checkout_dirty: bool | None = None
+    file_license_evidence: list[FileLicenseEvidence] = field(default_factory=list)
+    file_license_scan: dict[str, int] = field(default_factory=dict)
 
 @dataclass
 class Image:

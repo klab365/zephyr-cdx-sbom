@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 from pathlib import Path
 
@@ -16,8 +17,35 @@ def _component(component):
         result["version"] = component.version
     if component.purl:
         result["purl"] = component.purl
+    if component.cpe:
+        result["cpe"] = component.cpe
+    if component.license_id:
+        result["licenses"] = [{"license": {"id": component.license_id}}]
     if component.repository:
         result["externalReferences"] = [{"type": "vcs", "url": component.repository}]
+    properties = []
+    def add(name, value):
+        if value:
+            properties.append({"name": "zephyr-sbom:" + name, "value": value})
+    add("confidence", component.confidence if component.confidence != "unknown" else None)
+    add("source:commit", component.commit)
+    add("source:revision", component.source_revision)
+    add("source:dirty-fingerprint", component.source_fingerprint)
+    if component.license_id:
+        add("license:scope", "root project license; individual files may differ")
+    if component.file_license_scan:
+        add("license:file-scan", json.dumps(component.file_license_scan, sort_keys=True))
+    for finding in sorted(component.file_license_evidence, key=lambda item: (item.path, item.line, item.expression)):
+        add("license:file", json.dumps({"path": finding.path, "line": finding.line,
+                                        "expression": finding.expression, "kind": finding.kind,
+                                        "evidence": "Ninja compiler dependency; final-map archive reference"},
+                                       sort_keys=True))
+    for evidence in sorted(set(component.evidence)):
+        # Linker maps can contain local build paths; do not disclose them in the SBOM.
+        evidence = re.sub(r'(?<!\S)(?:/\S+|[A-Za-z]:[/\\]\S+)', '[absolute path redacted]', evidence)
+        add("evidence", evidence)
+    if properties:
+        result["properties"] = properties
     return result
 
 

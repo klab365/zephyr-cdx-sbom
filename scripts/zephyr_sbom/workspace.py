@@ -18,8 +18,9 @@ def git_info(path: Path) -> tuple[str | None, bool, str | None]:
     if not (path / ".git").exists():
         return None, False, None
     commit = _run(path, "rev-parse", "HEAD")
-    status = _run(path, "status", "--porcelain", "--untracked-files=all") or ""
-    dirty = bool(status)
+    status = _run(path, "status", "--porcelain", "--untracked-files=all")
+    # A failed status check cannot establish a clean checkout.
+    dirty = status is None or bool(status)
     url = _run(path, "config", "--get", "remote.origin.url")
     if not url:
         remotes = _run(path, "remote") or ""
@@ -54,8 +55,5 @@ def source_fingerprint(path: Path) -> str | None:
     return digest.hexdigest()
 
 
-def release_version(path: Path) -> str | None:
-    tag = _run(path, "describe", "--tags", "--exact-match", "HEAD")
-    if not tag:
-        return None
-    return tag[1:] if tag.startswith("v") else tag
+def release_tag(path: Path) -> str | None:
+    return _run(path, "describe", "--tags", "--exact-match", "HEAD") or None

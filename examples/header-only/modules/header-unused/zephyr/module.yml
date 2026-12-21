@@ -1,0 +1,3 @@
+name: demo_header_unused
+build:
+  cmake: .

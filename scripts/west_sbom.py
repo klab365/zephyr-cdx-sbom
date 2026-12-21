@@ -20,12 +20,13 @@ class SbomCommand(WestCommand):
         parser.add_argument("build_dir", help="Zephyr build directory")
         parser.add_argument("-o", "--output")
         parser.add_argument("--vex-config", help="YAML file with reviewed VEX decisions")
+        parser.add_argument("--cpe-mappings", help="Additional reviewed CPE mappings YAML")
         parser.add_argument("--verbose", action="store_true")
         return parser
 
     def do_run(self, args, unknown_args):
         argv = [args.build_dir]
-        for option in ("output", "vex_config"):
+        for option in ("output", "vex_config", "cpe_mappings"):
             value = getattr(args, option, None)
             if value is not None:
                 argv += ["--" + option.replace("_", "-"), str(value)]
