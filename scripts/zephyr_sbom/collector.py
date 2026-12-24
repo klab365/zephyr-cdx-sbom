@@ -2,11 +2,14 @@ from pathlib import Path
 import hashlib
 import re
 import shlex
-
+from .enrichment.cpe import DEFAULT_CATALOG, apply_mappings, load_catalog
+from .enrichment.file_licenses import scan_module
+from .enrichment.git import component_for_root as _component_for_root, declared_license as _declared_license, github_purl as _github_purl
+from .enrichment.toolchain import picolibc_version as _picolibc_version
 from .linker import archive_members
 from .models import Analysis, Component, Image
+from .ninja_deps import linked_headers, read_ninja_deps
 from .sysbuild import discover_images
-from .workspace import git_info, release_version, source_fingerprint
 
 
 def _read(path: Path) -> str:
@@ -23,41 +26,6 @@ def _cache(path: Path) -> dict[str, str]:
         if match:
             values[match.group(1)] = match.group(2)
     return values
-
-
-def _github_purl(repository: str | None) -> str | None:
-    if not repository:
-        return None
-    match = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$", repository.rstrip("/"), re.IGNORECASE)
-    if not match:
-        return None
-    owner, repo = match.groups()
-    return f"pkg:github/{owner}/{repo}"
-
-
-def _component_for_root(root: Path, name: str, evidence: list[str]) -> Component:
-    commit, dirty, url = git_info(root)
-    patch_fingerprint = source_fingerprint(root) if dirty else None
-    tagged_version = release_version(root)
-    base_revision = tagged_version or commit
-    source_revision = commit
-    if dirty and commit:
-        source_revision = f"{commit}+dirty.{patch_fingerprint or 'unknown'}"
-    version = base_revision
-    if dirty and base_revision:
-        version = f"{base_revision}+dirty.{(patch_fingerprint or 'unknown')[:16]}"
-    purl = _github_purl(url)
-    return Component(
-        name=name,
-        version=version,
-        purl=purl,
-        commit=commit,
-        source_revision=source_revision,
-        source_fingerprint=patch_fingerprint,
-        repository=url,
-        confidence="confirmed",
-        evidence=evidence,
-    )
 
 
 def _configured_modules(config_text: str) -> list[tuple[str, Path, list[str]]]:
@@ -121,7 +89,21 @@ def _project_version(source: Path | None) -> str | None:
     return None
 
 
-def _archive_components(archives: set[str], map_evidence: str, confidence: str) -> tuple[list[Component], bool]:
+def _module_roots(image_dir: Path) -> dict[str, Path]:
+    """Read Zephyr's generated module-to-source mapping, not as usage evidence."""
+    roots = {}
+    for line in _read(image_dir / "zephyr_modules.txt").splitlines():
+        match = re.match(r'^"([^"/\\]+)":"([^"]+)":', line)
+        if match:
+            root = Path(match.group(2))
+            if root.is_absolute() and root.is_dir():
+                roots[match.group(1)] = root.resolve()
+    return roots
+
+
+def _archive_components(archives: set[str], map_evidence: str, confidence: str,
+                        module_roots: dict[str, Path] | None = None,
+                        image_dir: Path | None = None) -> tuple[list[Component], bool]:
     """Collapse Zephyr's many internal archives to logical runtime components."""
     result: dict[tuple[str, str | None], Component] = {}
     application_linked = False
@@ -139,12 +121,26 @@ def _archive_components(archives: set[str], map_evidence: str, confidence: str) 
                 name=key[0], version=version, component_type="library",
                 evidence=["libgcc archive referenced by " + map_evidence], confidence=confidence,
             ))
-        elif "picolibc" in lower:
-            key = ("Picolibc", None)
+        elif re.search(r"(?:^|/)zephyr/lib/libc/picolibc/", lower):
+            continue  # Zephyr glue code is not itself the Picolibc library.
+        elif re.search(r"(?:^|/)picolibc/", lower):
+            version = _picolibc_version(normalized, image_dir)
+            key = ("Picolibc", version)
             result.setdefault(key, Component(
-                name=key[0], component_type="library",
-                evidence=["Picolibc archive referenced by " + map_evidence], confidence=confidence,
+                name=key[0], version=version, component_type="library",
+                evidence=["Picolibc archive referenced by " + map_evidence]
+                         + (["Picolibc version from installed picolibc.h"] if version else []),
+                confidence=confidence,
             ))
+        elif (module_match := re.search(r"(?:^|/)(?:zephyr/)?modules/([^/]+)/", normalized, re.IGNORECASE)) and module_match.group(1) in (module_roots or {}):
+            module_name = module_match.group(1)
+            key = (module_name, None)
+            evidence = f"external module archive referenced by {map_evidence}: {archive}"
+            if key not in result:
+                result[key] = _component_for_root(module_roots[module_name], module_name, [evidence])
+                result[key].confidence = confidence
+            else:
+                result[key].evidence.append(evidence)
         elif re.search(r"(?:^|/)zephyr/modules/([^/]+)/", lower):
             module_match = re.search(r"(?:^|/)zephyr/modules/([^/]+)/", normalized, re.IGNORECASE)
             module_name = module_match.group(1) if module_match else Path(normalized).stem
@@ -168,7 +164,11 @@ def _archive_components(archives: set[str], map_evidence: str, confidence: str) 
     return list(result.values()), application_linked
 
 
-def collect(build_dir: Path, product_name: str | None = None, product_version: str | None = None) -> Analysis:
+def collect(build_dir: Path, product_name: str | None = None, product_version: str | None = None,
+            cpe_mappings: Path | None = None) -> Analysis:
+    mappings = load_catalog(DEFAULT_CATALOG)
+    if cpe_mappings:
+        mappings.extend(load_catalog(cpe_mappings))
     build_dir = build_dir.resolve()
     if not build_dir.is_dir():
         raise FileNotFoundError(f"Build directory does not exist: {build_dir}")
@@ -213,6 +213,9 @@ def collect(build_dir: Path, product_name: str | None = None, product_version: s
             result.diagnostics.append(f"Image {image_name}: final ELF unavailable")
 
         map_evidence = None
+        members: set[tuple[str, str]] = set()
+        final_map = False
+        module_roots = _module_roots(image_dir)
         # Prefer Zephyr's final link map: intermediate maps may list inputs not present in the final image.
         map_candidates = [
             image_dir / "zephyr/zephyr_final.map",
@@ -228,7 +231,7 @@ def collect(build_dir: Path, product_name: str | None = None, product_version: s
             final_map = map_file.name == "zephyr_final.map"
             map_evidence = "final linker map" if final_map else f"non-final linker map {map_file.name}"
             image.evidence.append(f"{map_evidence} inspected")
-            image.components, app_linked = _archive_components(linked_archives, map_evidence, "confirmed" if final_map else "probable")
+            image.components, app_linked = _archive_components(linked_archives, map_evidence, "confirmed" if final_map else "probable", module_roots, image_dir)
             if app_linked:
                 image.evidence.append(f"application archive is referenced by {map_evidence}")
         else:
@@ -239,9 +242,14 @@ def collect(build_dir: Path, product_name: str | None = None, product_version: s
             for module_name, module_root, symbols in _configured_modules(conf):
                 if not module_root.is_dir():
                     continue
-                # Use the Kconfig/Zephyr module identifier verbatim: no curated allowlist.
+                config_evidence = "enabled module-specific Kconfig: " + ", ".join(sorted(symbols))
+                existing = next((component for component in image.components
+                                 if component.name == module_name and module_roots.get(module_name) == module_root.resolve()), None)
+                if existing:
+                    existing.evidence.append(config_evidence)
+                    continue
                 module = _component_for_root(module_root, module_name, [
-                    "enabled module-specific Kconfig: " + ", ".join(sorted(symbols)),
+                    config_evidence,
                     "Kconfig establishes configured use; standalone linked archive not required or observed",
                 ])
                 module.confidence = "probable"
@@ -269,10 +277,36 @@ def collect(build_dir: Path, product_name: str | None = None, product_version: s
             if root.is_dir() and (root / "boot/bootutil").is_dir():
                 image.components.append(_component_for_root(root, "MCUboot", ["domain source contains MCUboot boot/bootutil tree"]))
 
+        if final_map and members and module_roots:
+            deps_text, query_text, deps_error = read_ninja_deps(image_dir, members)
+            if deps_error:
+                result.diagnostics.append(f"Image {image_name}: {deps_error}")
+            if deps_text is not None and query_text is not None:
+                excluded = [p for p in (app_source, Path(cache["ZEPHYR_BASE"]).resolve() if cache.get("ZEPHYR_BASE") else None) if p]
+                for name, deps in linked_headers(deps_text, image_dir, members, module_roots, excluded, query_text).items():
+                    evidence = (f"Ninja compiler dependencies: {len(deps.headers)} module headers and "
+                                f"{len(deps.sources)} source files referenced by {deps.object_count} final-map "
+                                "referenced archive objects; inclusion is not proof of shipped code")
+                    component = next((item for item in image.components if item.name == name), None)
+                    if component:
+                        component.evidence.append(evidence)
+                    else:
+                        component = _component_for_root(module_roots[name], name, [evidence])
+                        component.confidence = "probable"
+                        image.components.append(component)
+                    findings, counts = scan_module(module_roots[name], deps)
+                    component.file_license_evidence.extend(findings)
+                    component.file_license_scan = {"valid": len(findings), **counts}
+                    if counts["invalid"] or counts["unreadable"]:
+                        result.diagnostics.append(f"Image {image_name}, component {name}: file SPDX scan: "
+                                                  f"{counts['invalid']} invalid or conflicting, "
+                                                  f"{counts['unreadable']} unreadable")
+
         result.images.append(image)
 
     if product_name is None:
         result.product_name = next((name for name, _ in product_candidates if name), "Zephyr Product")
     if product_version is None:
         result.product_version = next((version for _, version in product_candidates if version), None)
+    apply_mappings(result, mappings)
     return result

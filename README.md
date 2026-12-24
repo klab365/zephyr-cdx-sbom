@@ -89,7 +89,7 @@ west sbom build
 # Output: build/sbom.cdx.json
 ```
 
-The minimal [`examples/hello-world`](examples/hello-world/) can be built and SBOM-scanned directly from this repository. See [Developing zephyr-cdx-sbom](#2-developing-zephyr-cdx-sbom) for the in-repository workflow.
+The standalone [`examples/hello-world`](examples/hello-world/), [`examples/logging`](examples/logging/), [`examples/ble`](examples/ble/) and [`examples/header-only`](examples/header-only/) applications can be built and SBOM-scanned directly from this repository. They use the shared pinned West workspace. See [Developing zephyr-cdx-sbom](#2-developing-zephyr-cdx-sbom) for setup, the [BLE SPDX comparison](docs/ble-sbom-comparison.md) for inventory limitations, and the [BLE vulnerability triage walkthrough](docs/ble-vulnerability-triage.md) for reviewing scanner candidates.
 
 For Sysbuild, first finish the product build, then invoke the command **once from the top-level Sysbuild directory**:
 
@@ -104,10 +104,14 @@ Other invocations:
 
 ```sh
 west sbom build -o build/product.cdx.json
+west sbom build --verbose  # per-image metadata coverage and missing fields
+west sbom build --cpe-mappings path/to/reviewed-cpe-mappings.yml
 west sbom build --vex-config path/to/vex-decisions.yml
 ```
 
 - The default output is exactly one file: `build/sbom.cdx.json`.
+- `--verbose` reports version, PURL, CPE, and license coverage for discovered components on stderr. Missing fields are not guessed; the report does not measure components that discovery missed. The built-in CPE catalog covers only clean, exact releases of the official Zephyr checkout. Additional reviewed mappings can be supplied with `--cpe-mappings`; see [`examples/cpe-mappings.example.yml`](examples/cpe-mappings.example.yml). CPE matches require a component name, repository and clean exact release tag; conflicting mappings emit a warning and no CPE. Invalid catalogs fail the command. Vulnerability matches require applicability review.
+- When Ninja evidence is available, validated SPDX declarations in referenced module files are exported as `zephyr-sbom:license:file` properties with checkout-relative paths. They are not component-wide license conclusions. These paths may contain sensitive filenames; see [architecture](docs/architecture.md#understanding-evidence-and-limits).
 - Exit codes: **0** SBOM generated (diagnostics may still be reported); **2** unreadable build, invalid VEX input, or output/validation failure.
 
 ### 1.5 Optional CMake integration

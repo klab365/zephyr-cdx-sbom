@@ -7,7 +7,7 @@ name = "zephyr-cdx-sbom"
 version = "0.1.0"
 description = "Evidence-oriented CycloneDX SBOM generation for Zephyr builds"
 requires-python = ">=3.10"
-dependencies = ["west==1.3.0", "PyYAML==6.0.2", "jsonschema==4.23.0"]
+dependencies = ["west==1.3.0", "PyYAML==6.0.2", "jsonschema==4.23.0", "packaging>=24.2,<27"]
 
 [project.optional-dependencies]
 test = ["pytest==8.3.5"]
@@ -22,7 +22,7 @@ package-dir = {"" = "scripts"}
 where = ["scripts"]
 
 [tool.setuptools.package-data]
-zephyr_sbom = ["data/*.json"]
+zephyr_sbom = ["data/*.json", "data/*.yml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["scripts"]

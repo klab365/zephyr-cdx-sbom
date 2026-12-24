@@ -1,0 +1,15 @@
+# Template only: replace ALL values with a reviewed mapping before use.
+# This intentionally fictional mapping does not describe a real product.
+version: 1
+mappings:
+  - id: example-reviewed-mapping
+    match:
+      component: example-module
+      repository: https://github.com/example-org/example-module
+      tag_format: v-semver
+    cpe:
+      part: a
+      vendor: example_vendor
+      product: example_product
+    references:
+      - https://example.org/replace-with-cpe-evidence

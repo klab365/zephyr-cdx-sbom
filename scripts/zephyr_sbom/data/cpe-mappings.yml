@@ -1,0 +1,13 @@
+version: 1
+mappings:
+  - id: zephyr-official
+    match:
+      component: Zephyr
+      repository: https://github.com/zephyrproject-rtos/zephyr
+      tag_format: v-semver
+    cpe:
+      part: o
+      vendor: zephyrproject
+      product: zephyr
+    references:
+      - https://nvd.nist.gov/products/cpe/search/results?namingFormat=2.3&keyword=zephyrproject%3Azephyr
